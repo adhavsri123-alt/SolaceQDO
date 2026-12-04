@@ -1,0 +1,20 @@
+# Node & System
+node_modules/
+.DS_Store
+*.log
+
+# Python & Environment
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.streamlit/secrets.toml
+data/responders.json
+data/reports.db
+data/reports.db-wal
+data/reports.db-shm
+data/reports.backup-*.db
