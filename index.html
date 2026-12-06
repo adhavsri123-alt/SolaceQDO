@@ -93,6 +93,7 @@ aside{display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 200px)
 .aside-pane.on{display:flex}
 .card{background:linear-gradient(180deg,#131c31 0%,#0f172a 100%);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.28),inset 0 1px 0 rgba(255,255,255,0.03);transition:border-color .2s}
 .card:hover{border-color:rgba(56,189,248,0.26)}
+.pend-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}.pend-item{border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:rgba(255,255,255,0.03);font-size:11px}.pend-head{display:flex;justify-content:space-between;gap:6px;color:#fde68a}.pend-body{color:#e2e8f0;margin:2px 0}.pend-meta{color:#94a3b8;font-size:10px;margin-bottom:6px;overflow-wrap:anywhere}.pend-item .row button{flex:1;font-size:10px;padding:5px 6px}.pend-empty{color:#64748b;font-size:11px}
 .card h2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#f1f5f9;margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;gap:6px}
 .fleet-status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
 .fleet-stat-pill{background:#090e19;border:1px solid rgba(148,163,184,0.16);border-radius:7px;padding:6px 8px;text-align:center}
@@ -979,7 +980,7 @@ body.mode-viewer #stage {
 
       <button type="submit" class="auth-submit-btn admin-btn" id="btnAdminSubmit">
         <span class="auth-spin"></span>
-        <span class="btn-label">Send OTP</span>
+        <span class="btn-label">Sign In</span>
         <span class="btn-arrow">→</span>
       </button>
      </div>
@@ -1147,6 +1148,11 @@ body.mode-viewer #stage {
       <div><label>People</label><input id="ppl" type="number" value="10" min="1"></div>
     </div>
     <div class="row" style="margin-top:8px;"><button id="add" style="flex:1;">Add incident</button><button class="alt" id="rnd">Random</button><button class="alt" id="clr">Clear</button></div>
+  </div>
+
+  <div class="card" id="pendingReportsCard"><h2>User Reports: Approval <span id="pendingBadge" style="font-size:10px;color:#fde68a;font-weight:700;">0 Pending</span></h2>
+    <div class="pend-list" id="pendingReports"><div class="pend-empty">Sign in as admin to see reports.</div></div>
+    <div class="row" style="margin-top:8px;"><button class="alt" id="pendRefresh" type="button" style="flex:1;">Refresh reports</button></div>
   </div>
 
   <div class="card"><h2>Fleet Inventory &amp; Capacity <span id="fleetReadyBadge" style="font-size:10px;color:#34d399;font-weight:700;">100% Ready</span></h2>
@@ -4133,7 +4139,7 @@ function spawnResolvedPulse(pos){
  m.rotation.x=-Math.PI/2;m.position.set(pos.x,0.14,pos.z);scene.add(m);
  resolvedPulses.push({mesh:m,age:0});
 }
-function addInc(loc,type,sev,ppl){const b=byName[loc];if(!b)return;
+function addInc(loc,type,sev,ppl,notify=true){const b=byName[loc];if(!b)return;
  const inc={id:nextId++,loc,type,sev,ppl,need:[...NEED[type]],got:[],state:"open",t:0,pos:b.pos};
  const col=sev>=4?0xef4444:0xfacc15;
  const bw=b.mesh.userData.bw||14,bh=b.mesh.userData.bh||14,ht=b.mesh.userData.ht||5;
@@ -4149,7 +4155,7 @@ function addInc(loc,type,sev,ppl){const b=byName[loc];if(!b)return;
  beam.position.y=(ht+3.2)/2;beaconGroup.add(beam);
  beaconGroup.position.set(b.pos.x,0,b.pos.z);scene.add(beaconGroup);
  inc.beacon=beaconGroup;inc.beaconMarker=marker;inc.beaconBaseY=ht+4.2;
- incs.push(inc);hl(loc,true);pinsDirty=true;feed(`<span class="sev">${sev}</span>${type} at ${loc} · ${ppl} people`);assign();sendSmsAlert(loc,type,sev,ppl)}
+ incs.push(inc);hl(loc,true);pinsDirty=true;feed(`<span class="sev">${sev}</span>${type} at ${loc} · ${ppl} people`);assign();if(notify)sendSmsAlert(loc,type,sev,ppl)}
 async function sendSmsAlert(loc,type,sev,ppl){
  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  try{
@@ -4158,11 +4164,47 @@ async function sendSmsAlert(loc,type,sev,ppl){
   if(!r.ok)throw new Error(`HTTP ${r.status}`);
   const d=await r.json();
   if(d.skipped)feed(`<span style="color:#94a3b8">✉ SMS alert skipped for ${esc(loc)}: ${esc(d.skipped)}</span>`);
-  else if(d.dry_run)feed(`<span style="color:#facc15">✉ SMS alert (dry run, not sent): ${esc(type)} at ${esc(loc)}</span>`);
+  else if(d.dry_run)feed(`<span style="color:#94a3b8">✉ SMS disabled: ${esc(type)} at ${esc(loc)} logged, no text sent</span>`);
   else if(d.sent>0)feed(`<span style="color:#34d399">✉ SMS alert sent to ${d.sent} recipient(s): ${esc(type)} at ${esc(loc)}</span>`+(d.errors&&d.errors.length?` <span style="color:#f87171">(${esc(d.errors.join('; '))})</span>`:''));
   else feed(`<span style="color:#f87171">✉ SMS alert failed: ${esc((d.errors||[]).join('; ')||'unknown error')}</span>`);
  }catch(e){feed(`<span style="color:#f87171">✉ SMS alert failed: backend unreachable (${esc(e.message)})</span>`)}
 }
+// Approval of user reports inside the dashboard (no SMS needed): lists pending reports and sends Approve / Reject
+// to /api/admin/reports/{ref}/decision with the admin session. The server records the decision and dispatch;
+// an approved report on a known campus location is also placed on the map (without raising a second alert).
+let pendTimer=null;
+const escP=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadPendingReports(){
+ const box=document.getElementById('pendingReports'),badge=document.getElementById('pendingBadge');
+ if(!box||!authToken())return;
+ let r;
+ try{r=await fetch(`${API_BASE}/api/admin/reports?status=pending_approval`,{headers:authHeaders(),signal:AbortSignal.timeout(6000)});}
+ catch(e){box.innerHTML='<div class="pend-empty">Backend unreachable. Start it with python run.py.</div>';return;}
+ if(r.status===401){adminSessionExpired();return;}
+ if(!r.ok){box.innerHTML=`<div class="pend-empty">Could not load reports (HTTP ${r.status}).</div>`;return;}
+ let list=[];try{list=(await r.json()).reports||[]}catch(e){}
+ badge.textContent=`${list.length} Pending`;
+ box.innerHTML=list.length?list.map(x=>`<div class="pend-item" data-ref="${escP(x.ref)}"><div class="pend-head"><b>${escP(x.ref)}</b><span>S${escP(x.severity)} · ${escP(x.people)} people</span></div><div class="pend-body">${escP(x.type)} at ${escP(x.location)}</div><div class="pend-meta">${escP(x.reporter_role)} · ${escP(x.reporter_id)}${x.description?' · '+escP(x.description):''}</div><div class="row"><button type="button" data-d="approve">Approve &amp; dispatch</button><button type="button" class="alt" data-d="reject">Reject</button></div></div>`).join('')
+  :'<div class="pend-empty">No reports waiting for approval.</div>';
+ box.querySelectorAll('.pend-item button').forEach(b=>b.onclick=()=>{const ref=b.closest('.pend-item').dataset.ref;decideReport(ref,b.dataset.d,list.find(x=>x.ref===ref),b.closest('.pend-item'));});
+}
+async function decideReport(ref,decision,rep,item){
+ if(!checkAdminPermission('report approval'))return;
+ if(item)item.querySelectorAll('button').forEach(b=>b.disabled=true);
+ let r,d={};
+ try{r=await fetch(`${API_BASE}/api/admin/reports/${encodeURIComponent(ref)}/decision`,{method:'POST',headers:authHeaders({'Content-Type':'application/json'}),body:JSON.stringify({decision})});try{d=await r.json()}catch(e){}}
+ catch(e){feed(`<span style="color:#f87171">Report ${escP(ref)}: backend unreachable</span>`);loadPendingReports();return;}
+ if(r.status===401){adminSessionExpired();return;}
+ if(!r.ok)feed(`<span style="color:#f87171">Report ${escP(ref)}: ${escP(d.result==='already_decided'?'already decided':(d.detail||d.result||'HTTP '+r.status))}</span>`);
+ else if(decision==='approve'){
+  feed(`<span style="color:#34d399">✔ Report ${escP(ref)} approved and dispatched</span>`+(d.dispatch_alert==='sent'?'':` <span style="color:#94a3b8">(${d.dispatch_alert==='dry_run'?'SMS disabled, no text sent':'dispatch SMS '+escP(d.dispatch_alert||'not sent')})</span>`));
+  if(rep&&byName[rep.location]&&NEED[rep.type])addInc(rep.location,rep.type,+rep.severity||3,Math.max(1,+rep.people||1),false);
+ }else feed(`<span style="color:#94a3b8">✖ Report ${escP(ref)} rejected</span>`);
+ loadPendingReports();
+}
+function startPendingReports(){clearInterval(pendTimer);loadPendingReports();pendTimer=setInterval(loadPendingReports,20000);}
+function stopPendingReports(){clearInterval(pendTimer);pendTimer=null;const b=document.getElementById('pendingReports');if(b)b.innerHTML='<div class="pend-empty">Sign in as admin to see reports.</div>';const g=document.getElementById('pendingBadge');if(g)g.textContent='0 Pending';}
+document.getElementById('pendRefresh').onclick=()=>{if(checkAdminPermission('report approval'))loadPendingReports();};
 function feed(h){const li=document.createElement('li');li.innerHTML=`<small>${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})}</small> ${h}`;const f=document.getElementById('feed');f.prepend(li);while(f.children.length>30)f.lastChild.remove()}
 
 const dist=(f,inc)=>f.m.position.distanceTo(inc.pos);
@@ -4622,6 +4664,7 @@ function setAuthenticatedUser(user){
   document.body.classList.add('mode-admin');
   broadcastPresence(user.role, user);
   setTimeout(resize, 60);
+  startPendingReports();
 }
 
 // Admin login: SMS one-time code (server.py /api/auth/*, auth/otp.py). Admin accounts live only on the server.
@@ -4635,7 +4678,7 @@ const otpUI={step1:otpEl('otpStep1'),step2:otpEl('otpStep2'),send:otpEl('btnAdmi
  resend:otpEl('otpResend'),change:otpEl('otpChange'),code:otpEl('aOtp'),masked:otpEl('otpMasked'),timer:otpEl('otpTimer'),err:otpEl('adminError')};
 let otpReq=null,otpExpiryAt=0,otpResendAt=0,otpLockedUntil=0,otpTick=null;
 // SMS step on/off comes from the server (OTP_ENABLED in .env). While it is off, step 1 signs in directly.
-let otpMode=true;
+let otpMode=false;
 function setOtpMode(on){otpMode=!!on;const l=otpUI.send.querySelector('.btn-label');if(l)l.textContent=otpMode?'Send OTP':'Sign In';}
 fetch(`${API_BASE}/api/auth/mode`,{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(d=>setOtpMode(d.otp!==false)).catch(()=>{});
 const escAuth=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -4728,7 +4771,7 @@ otpUI.code.addEventListener('input',()=>{
 ['aEmail','aUsername','aPhone'].forEach(id=>{const el=otpEl(id);if(el)el.addEventListener('input',()=>authError(''));});
 
 function showAuthGate(){
- currentUser=null;authProfilePill.style.display='none';
+ currentUser=null;stopPendingReports();authProfilePill.style.display='none';
  document.body.classList.remove('mode-admin');
  authGateModal.classList.remove('hide');showOtpStep(1);switchAuthTab('admin');
 }
@@ -4778,7 +4821,7 @@ profSwitchBtn.addEventListener('click',adminLogout);
 
 // User (campus member) sign-in and incident report, inside the login card. The user token is kept under its own
 // key and only ever sent to /api/reporter/* and /api/reports*; it never unlocks the dashboard (setAuthenticatedUser
-// is only called by the admin flow). User reports are stored as "pending approval" and dispatched after the admin's YES.
+// is only called by the admin flow). User reports are stored as "pending approval" and dispatched after an admin approves them (dashboard panel or /reports/review).
 const USER_TOKEN_KEY='qdo_user_session';
 const userTok=()=>{try{return sessionStorage.getItem(USER_TOKEN_KEY)}catch(e){return null}};
 const uEl=id=>document.getElementById(id);
@@ -4847,7 +4890,7 @@ function checkAdminPermission(actionName){
   // currentUser is set only from a server-verified session (verify-otp or /api/auth/session); the server
   // also re-checks the bearer token on every admin endpoint.
   if(!currentUser || currentUser.role !== 'admin' || !authToken()){
-    showAuthToast(`Admin Authentication Required: Please sign in as Admin (SMS code) to trigger ${actionName}.`);
+    showAuthToast(`Admin Authentication Required: Please sign in as Admin to trigger ${actionName}.`);
     return false;
   }
   return true;

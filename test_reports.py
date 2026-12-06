@@ -20,8 +20,8 @@ from alerts import sms
 from auth import otp
 from reports import accounts, service, store
 
-APPROVER = "+919000006115"
-NOTIFY = "+919000009740"
+APPROVER = "+919000001111"
+NOTIFY = "+919000002222"
 SECRET = "test-webhook-secret"
 ADMIN = {"email": "cmdr@example.test", "callsign": "tester01", "phone": "9000005304", "role": "Incident Commander"}
 
@@ -31,7 +31,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(sms, "_load_env", lambda: None)
     for k, v in {
         "SMS_PROVIDER": "traccar_local", "TRACCAR_SMS_URL": "http://gw.test/", "TRACCAR_SMS_TOKEN": "t",
-        "ALERT_PHONES": f"{APPROVER},{NOTIFY}", "REPORT_ADMIN_LAST4": "6115", "REPORT_NOTIFY_LAST4": "9740",
+        "ALERT_PHONES": f"{APPROVER},{NOTIFY}", "REPORT_ADMIN_LAST4": "1111", "REPORT_NOTIFY_LAST4": "2222",
         "REPORT_APPROVAL_ROLES": "student", "SMS_WEBHOOK_SECRET": SECRET, "OTP_ENABLED": "0",
         "ADMIN_ACCOUNTS_JSON": json.dumps([ADMIN]), "REPORTS_DB_PATH": str(tmp_path / "reports.db"),
         "REPORTER_ACCOUNTS_JSON": json.dumps([
@@ -90,7 +90,7 @@ def test_student_report_is_pending_and_only_asks_the_approver(env):
     ref = out["report"]["ref"]
     assert out["report"]["status"] == "pending_approval" and out["report"]["status_label"] == "Pending approval"
     assert len(to(env, APPROVER)) == 1 and ref in to(env, APPROVER)[0] and f"YES {ref}" in to(env, APPROVER)[0]
-    assert to(env, NOTIFY) == []                                             # 9740 hears nothing until approval
+    assert to(env, NOTIFY) == []                                             # 2222 hears nothing until approval
     assert not any("EMERGENCY ALERT" in m for _, m in env.sent)          # no dispatch before approval
     assert out["sms"] == {"approval_request": "sent"}
 
@@ -109,7 +109,7 @@ def test_yes_approves_once_and_dispatches_only_to_the_notify_number(env):
     view = service.admin_view(ref)
     actions = [a["action"] for a in view["audit"]]
     assert actions.count("approved") == 1 and actions.count("duplicate_decision_ignored") == 2
-    assert view["status"] == "approved" and view["decision_channel"] == "sms" and view["decided_by"] == "approver:6115"
+    assert view["status"] == "approved" and view["decision_channel"] == "sms" and view["decided_by"] == "approver:1111"
     assert [s["purpose"] for s in view["sms"]] == ["approval_request", "dispatch_alert"]
 
 
@@ -158,7 +158,7 @@ def test_dashboard_alert_skips_the_approver_and_is_logged(env):
 
 
 def test_ambiguous_number_is_not_guessed(env, monkeypatch):
-    monkeypatch.setenv("ALERT_PHONES", f"{APPROVER},{NOTIFY},+919111116115")
+    monkeypatch.setenv("ALERT_PHONES", f"{APPROVER},{NOTIFY},+919111111111")
     out = report(env, login(env))
     assert out["sms"]["approval_request"] == "failed" and to(env, APPROVER) == []
     log = service.admin_view(out["report"]["ref"])["sms"][0]
@@ -220,7 +220,7 @@ def test_link_approve_sends_one_alert_to_notify_only(env, monkeypatch):
     again = env.client.post(f"/a/{tok}", data={"decision": "reject"})
     assert "already been decided" in again.text and len(env.sent) == 1
     view = service.admin_view(ref)
-    assert view["status"] == "approved" and view["decision_channel"] == "sms_link" and view["decided_by"] == "approver:6115"
+    assert view["status"] == "approved" and view["decision_channel"] == "sms_link" and view["decided_by"] == "approver:1111"
 
 
 def test_link_reject_invalid_and_expired(env, monkeypatch):

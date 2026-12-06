@@ -500,8 +500,10 @@ async def approval_link_decide(token: str, request: Request):
         return _link_page("Approval link", f"<p class='msg'>{_LINK_REASON.get(why, 'Already decided.')}</p>"
                           + (_link_details(r) if r else ""), 404 if why == "invalid" else 200)
     if decision == "approve":
-        sent = out.get("dispatch_alert") in ("sent", "dry_run")
-        msg = "Approved. The incident alert has been sent." if sent else "Approved, but the alert SMS failed; it is logged for review."
+        status = out.get("dispatch_alert")
+        msg = ("Approved. The incident alert has been sent." if status == "sent" else
+               "Approved and dispatched. SMS is disabled, so no text was sent." if status == "dry_run" else
+               "Approved, but the alert SMS failed; it is logged for review.")
     else:
         msg = "Rejected. No alert was sent."
     return _link_page("Done", f"<p class='msg'>{msg}</p>" + _link_details(out["report"]))

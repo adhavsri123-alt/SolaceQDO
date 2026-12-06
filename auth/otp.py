@@ -16,8 +16,8 @@ Configuration (.env, never committed):
   OTP_SECRET            HMAC key for code hashes (random per process if unset)
   OTP_DEV_ECHO          "1" logs the code, but only when SMS_PROVIDER=dryrun (for local testing)
   OTP_COUNTRY_CODE      prefix for 10-digit phones when texting (default 91)
-  OTP_ENABLED           "0" turns the SMS step off: admins sign in with email + callsign + phone only
-                        (direct_login), still checked on the server. Default / "1": SMS code required.
+  OTP_ENABLED           "1" turns the SMS code step on (needs a working SMS_PROVIDER). Default "0": admins sign in
+                        with email + callsign + phone only, still checked on the server
   OTP_RECIPIENT         optional: if set, EVERY login code is texted to this one number instead of the
                         account's registered phone (the typed phone must still match the account)
 
@@ -96,9 +96,9 @@ def _secret() -> bytes:
 
 
 def enabled() -> bool:
-    """Is the SMS code step on? (OTP_ENABLED=0 in .env switches it off while the project is being changed.)"""
+    """Is the SMS code step on? Off by default; OTP_ENABLED=1 in .env switches it on."""
     sms._load_env()
-    return os.environ.get("OTP_ENABLED", "1").strip() != "0"
+    return os.environ.get("OTP_ENABLED", "0").strip() == "1"
 
 
 def configured() -> bool:

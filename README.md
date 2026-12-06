@@ -100,6 +100,44 @@ pip install -r requirements.txt
 
 ---
 
+## SMS (currently disabled)
+
+SMS is switched off in this version. With the defaults below, the dispatch server (`server.py` / `run.py`) never sends a text:
+
+- **Admin login:** email + callsign + phone are checked on the server, and valid details sign in directly (no SMS code). Press Enter or click **Sign In**.
+- **User login:** campus ID + password, as before.
+- **Incident alerts and approvals:** user reports are saved as *Pending approval*. An admin approves or rejects them in the dashboard's **User Reports: Approval** panel (or at `http://localhost:8000/reports/review`). Approval records the dispatch, and every skipped SMS is logged as `dry_run` in the report's SMS log.
+
+Defaults (also in `.env.example`):
+
+```env
+SMS_PROVIDER=dryrun   # dryrun or unset = nothing is sent
+OTP_ENABLED=0         # 1 = admin sign-in needs an SMS code (only useful once SMS works)
+```
+
+### Enabling SMS later
+
+The server sends SMS through a [Traccar SMS Gateway](https://www.traccar.org/sms-gateway/) (`alerts/sms.py`). To turn it on, set these in `.env` (never commit `.env`), then restart `python run.py`:
+
+```env
+SMS_PROVIDER=traccar_cloud                # or traccar_local for a gateway on the same network
+TRACCAR_CLOUD_TOKEN=<cloud-token>         # traccar_cloud
+TRACCAR_SMS_URL=http://<gateway-host>:8082/  # traccar_local
+TRACCAR_SMS_TOKEN=<gateway-token>         # traccar_local
+ALERT_PHONES=+<country-code><number>,+<country-code><number>
+REPORT_ADMIN_LAST4=<last 4 digits of the approver's number in ALERT_PHONES>
+REPORT_NOTIFY_LAST4=<last 4 digits of the number that receives dispatch alerts>
+REPORT_APPROVAL_BASE_URL=http://<server-address>:8001   # optional: one-time Approve/Reject link in the SMS
+SMS_WEBHOOK_SECRET=<long random string>    # optional: accept "YES <ID>" / "NO <ID>" replies via /api/sms/inbound
+OTP_ENABLED=1                             # optional: SMS code step for admin login
+OTP_SECRET=<long random string>
+OTP_COUNTRY_CODE=<country code, e.g. 91>
+```
+
+Check `GET http://localhost:8000/api/health`: `sms_alerts.provider` should show the provider and `gateway_configured` should be `true`. Another provider (for example Twilio) would need its own sender in `alerts/sms.py` (`_post`); the Twilio settings in `.env.example` are only used by the Streamlit login in `app.py`.
+
+---
+
 ## Running Verification Tests
 
 Run each test suite independently or together:

@@ -258,3 +258,16 @@ def test_direct_login_limits_failed_attempts(env, monkeypatch):
     for _ in range(5):
         assert env.client.post("/api/auth/login", json=WRONG).status_code == 401
     assert env.client.post("/api/auth/login", json=GOOD).status_code == 429
+
+
+def test_sms_and_otp_are_off_by_default(env, monkeypatch):
+    """Without explicit settings nothing is texted: a gateway token alone does not enable SMS, OTP is off."""
+    monkeypatch.delenv("OTP_ENABLED")
+    monkeypatch.delenv("SMS_PROVIDER")
+    monkeypatch.setenv("TRACCAR_SMS_URL", "http://gw.test/")
+    monkeypatch.setenv("TRACCAR_SMS_TOKEN", "t")
+    assert sms.status()["provider"] == "dryrun"
+    assert sms.send_text("+919000000001", "test")["status"] == "dry_run"
+    assert env.client.get("/api/auth/mode").json() == {"otp": False}
+    assert env.client.post("/api/auth/login", json=GOOD).status_code == 200
+    assert env.client.post("/api/auth/login", json=WRONG).status_code == 401

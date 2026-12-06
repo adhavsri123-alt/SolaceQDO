@@ -9,8 +9,9 @@ Configuration is read from the project's .env file (never commit it):
   TRACCAR_SMS_URL       local gateway URL shown in the app, e.g. http://<phone-ip>:8082/
   TRACCAR_SMS_TOKEN     token shown in the app (local mode)
   TRACCAR_CLOUD_TOKEN   optional token for the Traccar cloud service
-  SMS_PROVIDER          optional: traccar_local | traccar_cloud | dryrun
-                        (default: traccar_local if TRACCAR_SMS_TOKEN is set, else dryrun)
+  SMS_PROVIDER          traccar_local | traccar_cloud | dryrun (default: dryrun)
+                        SMS is OFF unless SMS_PROVIDER is set to a real provider: with dryrun (or unset)
+                        nothing is sent, and alerts are only logged. See README "SMS (currently disabled)".
   REPORT_ADMIN_LAST4    last 4 digits of the report approver's number (reports/service.py). That number only
                         receives approval requests, so it is left out of the general incident alerts below.
 """
@@ -54,9 +55,10 @@ def _config() -> Dict:
         phones = [p for p in phones if not "".join(ch for ch in p if ch.isdigit()).endswith(approver)]
     local_token = os.environ.get("TRACCAR_SMS_TOKEN", "").strip()
     cloud_token = os.environ.get("TRACCAR_CLOUD_TOKEN", "").strip()
-    provider = os.environ.get("SMS_PROVIDER", "").strip().lower()
-    if not provider:
-        provider = "traccar_local" if local_token else "dryrun"
+    # SMS is disabled unless a provider is chosen explicitly; a gateway token alone no longer turns it on.
+    provider = os.environ.get("SMS_PROVIDER", "").strip().lower() or "dryrun"
+    if provider not in ("traccar_local", "traccar_cloud"):
+        provider = "dryrun"
     if provider == "traccar_cloud":
         url, token = CLOUD_URL, cloud_token
     else:
