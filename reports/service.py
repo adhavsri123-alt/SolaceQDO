@@ -81,7 +81,7 @@ def _known_numbers() -> List[str]:
         d = _digits(p)
         if len(d) == 10:
             d = cc + d
-        if len(d) >= 11 and d not in out:
+        if len(d) >= 11 and d not in out and not sms.is_placeholder(d):
             out.append(d)
     return out
 
@@ -120,6 +120,10 @@ def config_status() -> Dict:
 # ── outgoing SMS (always logged) ─────────────────────────────────────────────────────────────────────
 
 def _send(ref: Optional[str], purpose: str, var: str, message: str) -> Dict:
+    if sms.status()["provider"] == "dryrun":   # SMS disabled: no recipient lookup, nothing sent, still logged
+        detail = "SMS disabled (SMS_PROVIDER=dryrun): not sent"
+        store.log_sms(ref, purpose, "", "dry_run", detail)
+        return {"status": "dry_run", "detail": detail}
     to, problem = resolve(var)
     if not to:
         store.log_sms(ref, purpose, _last4(var), "failed", problem)

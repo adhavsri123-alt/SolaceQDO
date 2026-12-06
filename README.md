@@ -104,7 +104,7 @@ pip install -r requirements.txt
 
 SMS is switched off in this version. With the defaults below, the dispatch server (`server.py` / `run.py`) never sends a text:
 
-- **Admin login:** email + callsign + phone are checked on the server, and valid details sign in directly (no SMS code). Press Enter or click **Sign In**.
+- **Admin login:** email + callsign + phone are checked on the server, and valid details sign in directly (no SMS code). Press Enter or click **Sign In**. Admin phones in `ADMIN_ACCOUNTS_JSON` may be fake placeholders such as `+91 00000 00001`, `+91 00000 00002`, `+91 00000 00003`; numbers whose national part starts with `00000` are never used as SMS destinations, even when SMS is on.
 - **User login:** campus ID + password, as before.
 - **Incident alerts and approvals:** user reports are saved as *Pending approval*. An admin approves or rejects them in the dashboard's **User Reports: Approval** panel (or at `http://localhost:8000/reports/review`). Approval records the dispatch, and every skipped SMS is logged as `dry_run` in the report's SMS log.
 
@@ -115,6 +115,8 @@ SMS_PROVIDER=dryrun   # dryrun or unset = nothing is sent
 OTP_ENABLED=0         # 1 = admin sign-in needs an SMS code (only useful once SMS works)
 ```
 
+No phone, SIM gateway address or sender credential is part of the project: those settings live only in your private `.env` (Git-ignored) and are empty by default.
+
 ### Enabling SMS later
 
 The server sends SMS through a [Traccar SMS Gateway](https://www.traccar.org/sms-gateway/) (`alerts/sms.py`). To turn it on, set these in `.env` (never commit `.env`), then restart `python run.py`:
@@ -124,7 +126,7 @@ SMS_PROVIDER=traccar_cloud                # or traccar_local for a gateway on th
 TRACCAR_CLOUD_TOKEN=<cloud-token>         # traccar_cloud
 TRACCAR_SMS_URL=http://<gateway-host>:8082/  # traccar_local
 TRACCAR_SMS_TOKEN=<gateway-token>         # traccar_local
-ALERT_PHONES=+<country-code><number>,+<country-code><number>
+ALERT_PHONES=+<country-code><number>,+<country-code><number>   # real recipients, not the 00000 placeholders
 REPORT_ADMIN_LAST4=<last 4 digits of the approver's number in ALERT_PHONES>
 REPORT_NOTIFY_LAST4=<last 4 digits of the number that receives dispatch alerts>
 REPORT_APPROVAL_BASE_URL=http://<server-address>:8001   # optional: one-time Approve/Reject link in the SMS
@@ -132,7 +134,10 @@ SMS_WEBHOOK_SECRET=<long random string>    # optional: accept "YES <ID>" / "NO <
 OTP_ENABLED=1                             # optional: SMS code step for admin login
 OTP_SECRET=<long random string>
 OTP_COUNTRY_CODE=<country code, e.g. 91>
+OTP_RECIPIENT=<optional: one number that receives every admin login code>
 ```
+
+For the SMS code step each admin account also needs its real number in `ADMIN_ACCOUNTS_JSON` (`"phone"`), because the code is texted there. Keep all of these only in `.env` on the server; never put real numbers, tokens or credentials in the README, `.env.example` or any committed file.
 
 Check `GET http://localhost:8000/api/health`: `sms_alerts.provider` should show the provider and `gateway_configured` should be `true`. Another provider (for example Twilio) would need its own sender in `alerts/sms.py` (`_post`); the Twilio settings in `.env.example` are only used by the Streamlit login in `app.py`.
 

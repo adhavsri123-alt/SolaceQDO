@@ -42,6 +42,12 @@ _recent: Dict[Tuple[str, str], float] = {}   # (location, type) -> last alert ti
 _sent_times: List[float] = []                # timestamps of SMS sent in the last hour
 
 
+def is_placeholder(number: str) -> bool:
+    """Fake example numbers such as +91 00000 00001 (national part starting with 00000) are never texted."""
+    d = "".join(ch for ch in str(number or "") if ch.isdigit())
+    return len(d) >= 10 and d[-10:].startswith("00000")
+
+
 def _load_env() -> None:
     if load_dotenv is not None:
         load_dotenv(ENV_PATH, override=True)
@@ -49,7 +55,8 @@ def _load_env() -> None:
 
 def _config() -> Dict:
     _load_env()
-    phones = [p.strip() for p in os.environ.get("ALERT_PHONES", "").split(",") if p.strip()]
+    phones = [p.strip() for p in os.environ.get("ALERT_PHONES", "").split(",")
+              if p.strip() and not is_placeholder(p)]
     approver = "".join(ch for ch in os.environ.get("REPORT_ADMIN_LAST4", "") if ch.isdigit())
     if len(approver) == 4:   # the approver gets approval requests only, never general / dispatch alerts
         phones = [p for p in phones if not "".join(ch for ch in p if ch.isdigit()).endswith(approver)]
@@ -84,6 +91,8 @@ def _message(location: str, incident_type: str, severity, people) -> str:
 
 def _post(url: str, token: str, to: str, message: str) -> str:
     """POST one SMS to the gateway; returns "HTTP <status> <first 200 chars of the reply>" for diagnostics."""
+    if is_placeholder(to):
+        raise ValueError("placeholder number: never used as an SMS destination")
     body = json.dumps({"to": to, "message": message}).encode("utf-8")
     req = urllib.request.Request(url, data=body, method="POST",
                                  headers={"Content-Type": "application/json", "Authorization": token})

@@ -271,3 +271,16 @@ def test_sms_and_otp_are_off_by_default(env, monkeypatch):
     assert env.client.get("/api/auth/mode").json() == {"otp": False}
     assert env.client.post("/api/auth/login", json=GOOD).status_code == 200
     assert env.client.post("/api/auth/login", json=WRONG).status_code == 401
+
+
+def test_placeholder_numbers_are_never_texted(monkeypatch):
+    """The fake example numbers (+91 00000 0000x) are rejected before any gateway call, even with SMS on."""
+    monkeypatch.setattr(sms, "_load_env", lambda: None)
+    monkeypatch.setenv("SMS_PROVIDER", "traccar_local")
+    monkeypatch.setenv("TRACCAR_SMS_URL", "http://gw.test/")
+    monkeypatch.setenv("TRACCAR_SMS_TOKEN", "t")
+    monkeypatch.setenv("ALERT_PHONES", "+91 00000 00001,+91 00000 00002")
+    monkeypatch.setattr(sms.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
+    assert sms.is_placeholder("+91 00000 00003") and not sms.is_placeholder("+919000000001")
+    assert sms.send_text("+91 00000 00003", "x")["status"] == "failed"
+    assert sms.status()["recipients"] == 0
